@@ -15,9 +15,7 @@
  */
 package com.jagrosh.jmusicbot.audio;
 
-import com.jagrosh.jdautilities.command.CommandEvent;
 import com.jagrosh.jmusicbot.utils.TimeUtil;
-import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
 import net.dv8tion.jda.api.entities.User;
 
 import java.util.regex.Pattern;
@@ -33,20 +31,15 @@ public final class RequestMetadata
     public final UserInfo user;
     public final RequestInfo requestInfo;
     
-    public RequestMetadata(User user, RequestInfo requestInfo)
+    public RequestMetadata(UserInfo user, RequestInfo requestInfo)
     {
-        this.user = user == null ? null : new UserInfo(user.getIdLong(), user.getName(), user.getDiscriminator(), user.getEffectiveAvatarUrl());
+        this.user = user;
         this.requestInfo = requestInfo;
     }
-    
+
     public long getOwner()
     {
         return user == null ? 0L : user.id;
-    }
-
-    public static RequestMetadata fromResultHandler(AudioTrack track, CommandEvent event)
-    {
-        return new RequestMetadata(event.getAuthor(), new RequestInfo(event.getArgs(), track.getInfo().uri));
     }
     
     public static class RequestInfo
@@ -79,7 +72,12 @@ public final class RequestMetadata
         public final long id;
         public final String username, discrim, avatar;
         
-        private UserInfo(long id, String username, String discrim, String avatar)
+        public static UserInfo of(User user)
+        {
+            return new UserInfo(user.getIdLong(), user.getName(), user.getDiscriminator(), user.getEffectiveAvatarUrl());
+        }
+
+        public UserInfo(long id, String username, String discrim, String avatar)
         {
             this.id = id;
             this.username = username;

@@ -6,19 +6,50 @@ on:
   pull_request:
     branches:
     - master
+  # Single place for the build; reused by make-release.yml and youtube-source-update.yml.
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Git ref to build (default: the ref that triggered the caller)'
+        type: string
+        default: ''
+      version:
+        description: 'Release version; when set, replaces the Snapshot project version and uploads the jar as the "jar" artifact'
+        type: string
+        default: ''
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
-      - name: Set up JDK 26
+      - name: Set up JDK 27
         uses: actions/setup-java@v4
         with:
-          java-version: '26'
+          java-version: '27'
           distribution: 'temurin'
           cache: maven
 
+      - name: Set version
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: sed -i "s|<version>Snapshot</version>|<version>${VERSION}</version>|" pom.xml
+
       - name: Build and Test with Maven
         run: mvn --batch-mode --update-snapshots verify
+
+      - name: Rename jar
+        if: inputs.version != ''
+        run: mv target/*-All.jar "JMusicBot-${{ inputs.version }}.jar"
+
+      - name: Upload jar
+        if: inputs.version != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: jar
+          path: JMusicBot-${{ inputs.version }}.jar
+          if-no-files-found: error
