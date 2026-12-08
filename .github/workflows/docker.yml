@@ -22,5 +22,5 @@ jobs:
 
       - name: 'Build image and push it'
         run: |
-          docker build . --tag ghcr.io/n0d4n/musicbot:latest
+          docker build . --build-arg GIT_COMMIT=${{ github.sha }} --tag ghcr.io/n0d4n/musicbot:latest
           docker push ghcr.io/n0d4n/musicbot:latest
