@@ -17,17 +17,14 @@ package com.jagrosh.jmusicbot.playlist;
 
 import com.jagrosh.jmusicbot.BotConfig;
 import com.jagrosh.jmusicbot.utils.OtherUtil;
-import com.sedmelluq.discord.lavaplayer.player.AudioLoadResultHandler;
-import com.sedmelluq.discord.lavaplayer.player.AudioPlayerManager;
-import com.sedmelluq.discord.lavaplayer.tools.FriendlyException;
-import com.sedmelluq.discord.lavaplayer.track.AudioPlaylist;
-import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.util.*;
-import java.util.function.Consumer;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.stream.Collectors;
 
 /**
@@ -140,102 +137,17 @@ public final class PlaylistLoader
     }
     
     
-    public final class Playlist
+    public static final class Playlist
     {
         private final String name;
         private final List<String> items;
         private final boolean shuffle;
-        private final List<AudioTrack> tracks = new LinkedList<>();
-        private final List<PlaylistLoadError> errors = new LinkedList<>();
-        private boolean loaded = false;
         
-        private Playlist(String name, List<String> items, boolean shuffle)
+        public Playlist(String name, List<String> items, boolean shuffle)
         {
             this.name = name;
             this.items = items;
             this.shuffle = shuffle;
-        }
-        
-        public void loadTracks(AudioPlayerManager manager, Consumer<AudioTrack> consumer, Runnable callback)
-        {
-            if(loaded)
-                return;
-            loaded = true;
-            for(var i = 0; i<items.size(); i++)
-            {
-                var last = i+1 == items.size();
-                var index = i;
-                manager.loadItemOrdered(name, items.get(i), new AudioLoadResultHandler() 
-                {
-                    private void done()
-                    {
-                        if(last)
-                        {
-                            if(shuffle)
-                                Playlist.this.shuffleTracks();
-                            if(callback != null)
-                                callback.run();
-                        }
-                    }
-
-                    @Override
-                    public void trackLoaded(AudioTrack audioTrack)
-                    {
-                        if(config.isTooLong(audioTrack))
-                            errors.add(new PlaylistLoadError(index, items.get(index), "This track is longer than the allowed maximum"));
-                        else
-                        {
-                            audioTrack.setUserData(0L);
-                            tracks.add(audioTrack);
-                            consumer.accept(audioTrack);
-                        }
-                        this.done();
-                    }
-
-                    @Override
-                    public void playlistLoaded(AudioPlaylist audioPlaylist)
-                    {
-                        if(audioPlaylist.isSearchResult())
-                        {
-                            this.trackLoaded(audioPlaylist.getTracks().get(0));
-                        }
-                        else if(audioPlaylist.getSelectedTrack()!=null)
-                        {
-                            this.trackLoaded(audioPlaylist.getSelectedTrack());
-                        }
-                        else
-                        {
-                            List<AudioTrack> loaded = new ArrayList<>(audioPlaylist.getTracks());
-                            if(shuffle)
-                                shuffle(loaded);
-                            loaded.removeIf(track -> config.isTooLong(track));
-                            loaded.forEach(at -> at.setUserData(0L));
-                            tracks.addAll(loaded);
-                            loaded.forEach(at -> consumer.accept(at));
-                        }
-                        this.done();
-                    }
-
-                    @Override
-                    public void noMatches() 
-                    {
-                        errors.add(new PlaylistLoadError(index, items.get(index), "No matches found."));
-                        this.done();
-                    }
-
-                    @Override
-                    public void loadFailed(FriendlyException fe) 
-                    {
-                        errors.add(new PlaylistLoadError(index, items.get(index), "Failed to load track: "+fe.getLocalizedMessage()));
-                        this.done();
-                    }
-                });
-            }
-        }
-        
-        public void shuffleTracks()
-        {
-            shuffle(tracks);
         }
         
         public String getName()
@@ -248,43 +160,10 @@ public final class PlaylistLoader
             return items;
         }
 
-        public List<AudioTrack> getTracks()
+        /** Whether the file asked for {@code #shuffle}; its items are already shuffled. */
+        public boolean isShuffle()
         {
-            return tracks;
-        }
-        
-        public List<PlaylistLoadError> getErrors()
-        {
-            return errors;
-        }
-    }
-    
-    public final class PlaylistLoadError
-    {
-        private final int number;
-        private final String item;
-        private final String reason;
-        
-        private PlaylistLoadError(int number, String item, String reason)
-        {
-            this.number = number;
-            this.item = item;
-            this.reason = reason;
-        }
-        
-        public int getIndex()
-        {
-            return number;
-        }
-        
-        public String getItem()
-        {
-            return item;
-        }
-        
-        public String getReason()
-        {
-            return reason;
+            return shuffle;
         }
     }
 }

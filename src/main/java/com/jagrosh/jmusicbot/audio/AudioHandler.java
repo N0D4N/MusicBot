@@ -29,6 +29,9 @@ import com.sedmelluq.discord.lavaplayer.track.AudioTrackEndReason;
 import com.sedmelluq.discord.lavaplayer.track.AudioTrackInfo;
 import com.sedmelluq.discord.lavaplayer.track.playback.AudioFrame;
 import moe.nodan.jmusicbot.audio.AnisonUpdateTask;
+import moe.nodan.jmusicbot.audio.QueueTarget;
+import moe.nodan.jmusicbot.audio.Requester;
+import moe.nodan.jmusicbot.commands.IntakeReplies;
 import moe.nodan.jmusicbot.utils.Util;
 import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.JDA;
@@ -46,7 +49,7 @@ import java.util.*;
  *
  * @author John Grosh <john.a.grosh@gmail.com>
  */
-public final class AudioHandler extends AudioEventAdapter implements AudioSendHandler
+public final class AudioHandler extends AudioEventAdapter implements AudioSendHandler, QueueTarget
 {
     private final static String PLAY_EMOJI = "\u25B6"; // ▶
     private final static String PAUSE_EMOJI = "\u23F8"; // ⏸
@@ -77,6 +80,7 @@ public final class AudioHandler extends AudioEventAdapter implements AudioSendHa
         queue = type.createInstance(queue);
     }
 
+    @Override
     public int addTrackToFront(QueuedTrack qtrack)
     {
         if(audioPlayer.getPlayingTrack()==null)
@@ -91,6 +95,7 @@ public final class AudioHandler extends AudioEventAdapter implements AudioSendHa
         }
     }
     
+    @Override
     public int addTrack(QueuedTrack qtrack)
     {
         if(audioPlayer.getPlayingTrack()==null)
@@ -153,19 +158,41 @@ public final class AudioHandler extends AudioEventAdapter implements AudioSendHa
         var pl = manager.getBot().getPlaylistLoader().getPlaylist(settings.getDefaultPlaylist());
         if(pl==null || pl.getItems().isEmpty())
             return false;
-        pl.loadTracks(manager, (at) -> 
+        manager.getBot().getTrackIntake().loadPlaylistFile(autoplaylistTarget, pl, Requester.NONE).thenAccept(loaded ->
         {
-            if(audioPlayer.getPlayingTrack()==null)
-                audioPlayer.playTrack(at);
-            else
-                defaultQueue.add(at);
-        }, () -> 
-        {
-            if(pl.getTracks().isEmpty() && !manager.getBot().getConfig().getStay())
+            if(loaded.getAdded() == 0 && !manager.getBot().getConfig().getStay())
                 manager.getBot().closeAudioConnection(guildId);
-        });
+        }).exceptionally(IntakeReplies::logFailure);
         return true;
     }
+
+    /** Autoplaylist Tracks play immediately if idle, otherwise wait in the default queue, not the guild Queue. */
+    private final QueueTarget autoplaylistTarget = new QueueTarget()
+    {
+        @Override
+        public int addTrack(QueuedTrack qtrack)
+        {
+            if(audioPlayer.getPlayingTrack()==null)
+            {
+                audioPlayer.playTrack(qtrack.getTrack());
+                return -1;
+            }
+            defaultQueue.add(qtrack.getTrack());
+            return defaultQueue.size()-1;
+        }
+
+        @Override
+        public int addTrackToFront(QueuedTrack qtrack)
+        {
+            if(audioPlayer.getPlayingTrack()==null)
+            {
+                audioPlayer.playTrack(qtrack.getTrack());
+                return -1;
+            }
+            defaultQueue.addFirst(qtrack.getTrack());
+            return 0;
+        }
+    };
     
     // Audio Events
     @Override

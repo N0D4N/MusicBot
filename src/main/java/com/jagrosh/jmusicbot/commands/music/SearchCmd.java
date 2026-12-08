@@ -19,15 +19,12 @@ import com.jagrosh.jdautilities.command.CommandEvent;
 import com.jagrosh.jdautilities.menu.OrderedMenu;
 import com.jagrosh.jmusicbot.Bot;
 import com.jagrosh.jmusicbot.audio.AudioHandler;
-import com.jagrosh.jmusicbot.audio.QueuedTrack;
-import com.jagrosh.jmusicbot.audio.RequestMetadata;
 import com.jagrosh.jmusicbot.utils.FormatUtil;
 import com.jagrosh.jmusicbot.utils.TimeUtil;
-import com.sedmelluq.discord.lavaplayer.player.AudioLoadResultHandler;
-import com.sedmelluq.discord.lavaplayer.tools.FriendlyException;
-import com.sedmelluq.discord.lavaplayer.tools.FriendlyException.Severity;
-import com.sedmelluq.discord.lavaplayer.track.AudioPlaylist;
-import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
+import moe.nodan.jmusicbot.audio.IntakeOutcome;
+import moe.nodan.jmusicbot.audio.Requester;
+import moe.nodan.jmusicbot.audio.TrackIntake;
+import moe.nodan.jmusicbot.commands.IntakeReplies;
 import moe.nodan.jmusicbot.commands.MusicCommand;
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Message;
@@ -40,7 +37,6 @@ import java.util.concurrent.TimeUnit;
  */
 public class SearchCmd extends MusicCommand 
 {
-    private final String searchPrefix = "ytsearch:";
     private final OrderedMenu.Builder builder;
     private final String searchingEmoji;
     
@@ -70,81 +66,37 @@ public class SearchCmd extends MusicCommand
             event.replyError("Please include a query.");
             return;
         }
-        event.reply(searchingEmoji+" Searching... `["+event.getArgs()+"]`", 
-                m -> bot.getPlayerManager().loadItemOrdered(event.getGuild(), searchPrefix + event.getArgs(), new ResultHandler(m,event)));
+        var handler = (AudioHandler)event.getGuild().getAudioManager().getSendingHandler();
+        event.reply(searchingEmoji+" Searching... `["+event.getArgs()+"]`", m -> bot.getTrackIntake()
+                .load(handler, TrackIntake.SEARCH_PREFIX + event.getArgs(), Requester.of(event), TrackIntake.Mode.SEARCH)
+                .thenAccept(outcome -> 
+                {
+                    if(outcome instanceof IntakeOutcome.Choices choices)
+                        showChoices(m, event, handler, choices);
+                    else
+                        m.editMessage(IntakeReplies.render(outcome, event, bot.getConfig())).queue();
+                })
+                .exceptionally(IntakeReplies::logFailure));
     }
     
-    private final class ResultHandler implements AudioLoadResultHandler
+    private void showChoices(Message m, CommandEvent event, AudioHandler handler, IntakeOutcome.Choices choices)
     {
-        private final Message m;
-        private final CommandEvent event;
-        
-        private ResultHandler(Message m, CommandEvent event)
+        var tracks = choices.getTracks();
+        builder.setColor(event.getSelfMember().getColors().getPrimary())
+                .setText(FormatUtil.filter(event.getClient().getSuccess()+" Search results for `"+event.getArgs()+"`:"))
+                .setChoices(new String[0])
+                .setSelection((msg,i) -> 
+                {
+                    var added = bot.getTrackIntake().add(handler, tracks.get(i-1), Requester.of(event), TrackIntake.Placement.BACK);
+                    event.reply(IntakeReplies.render(added, event, bot.getConfig()));
+                })
+                .setCancel((msg) -> {})
+                .setUsers(event.getAuthor());
+        for(var i = 0; i<4 && i<tracks.size(); i++)
         {
-            this.m = m;
-            this.event = event;
+            var track = tracks.get(i);
+            builder.addChoices("`["+ TimeUtil.formatTime(track.getDuration())+"]` [**"+track.getInfo().title+"**]("+track.getInfo().uri+")");
         }
-        
-        @Override
-        public void trackLoaded(AudioTrack track)
-        {
-            if(bot.getConfig().isTooLong(track))
-            {
-                m.editMessage(FormatUtil.filter(event.getClient().getWarning()+" This track (**"+track.getInfo().title+"**) is longer than the allowed maximum: `"
-                        + TimeUtil.formatTime(track.getDuration())+"` > `"+ bot.getConfig().getMaxTime()+"`")).queue();
-                return;
-            }
-            var handler = (AudioHandler)event.getGuild().getAudioManager().getSendingHandler();
-            var pos = handler.addTrack(new QueuedTrack(track, RequestMetadata.fromResultHandler(track, event)))+1;
-            m.editMessage(FormatUtil.filter(event.getClient().getSuccess()+" Added **"+track.getInfo().title
-                    +"** (`"+ TimeUtil.formatTime(track.getDuration())+"`) "+(pos==0 ? "to begin playing"
-                        : " to the queue at position "+pos))).queue();
-        }
-
-        @Override
-        public void playlistLoaded(AudioPlaylist playlist)
-        {
-            builder.setColor(event.getSelfMember().getColors().getPrimary())
-                    .setText(FormatUtil.filter(event.getClient().getSuccess()+" Search results for `"+event.getArgs()+"`:"))
-                    .setChoices(new String[0])
-                    .setSelection((msg,i) -> 
-                    {
-                        var track = playlist.getTracks().get(i-1);
-                        if(bot.getConfig().isTooLong(track))
-                        {
-                            event.replyWarning("This track (**"+track.getInfo().title+"**) is longer than the allowed maximum: `"
-                                    + TimeUtil.formatTime(track.getDuration())+"` > `"+ bot.getConfig().getMaxTime()+"`");
-                            return;
-                        }
-                        var handler = (AudioHandler)event.getGuild().getAudioManager().getSendingHandler();
-                        var pos = handler.addTrack(new QueuedTrack(track, RequestMetadata.fromResultHandler(track, event)))+1;
-                        event.replySuccess("Added **" + FormatUtil.filter(track.getInfo().title)
-                                + "** (`" + TimeUtil.formatTime(track.getDuration()) + "`) " + (pos==0 ? "to begin playing" 
-                                    : " to the queue at position "+pos));
-                    })
-                    .setCancel((msg) -> {})
-                    .setUsers(event.getAuthor());
-            for(var i = 0; i<4 && i<playlist.getTracks().size(); i++)
-            {
-                var track = playlist.getTracks().get(i);
-                builder.addChoices("`["+ TimeUtil.formatTime(track.getDuration())+"]` [**"+track.getInfo().title+"**]("+track.getInfo().uri+")");
-            }
-            builder.build().display(m);
-        }
-
-        @Override
-        public void noMatches() 
-        {
-            m.editMessage(FormatUtil.filter(event.getClient().getWarning()+" No results found for `"+event.getArgs()+"`.")).queue();
-        }
-
-        @Override
-        public void loadFailed(FriendlyException throwable) 
-        {
-            if(throwable.severity==Severity.COMMON)
-                m.editMessage(event.getClient().getError()+" Error loading: "+throwable.getMessage()).queue();
-            else
-                m.editMessage(event.getClient().getError()+" Error loading track.").queue();
-        }
+        builder.build().display(m);
     }
 }

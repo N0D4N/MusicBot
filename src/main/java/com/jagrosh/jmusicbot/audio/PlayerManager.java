@@ -53,6 +53,11 @@ public final class PlayerManager extends DefaultAudioPlayerManager
         ytSrcOptions.setAllowSearch(true);
         ytSrcOptions.setRemoteCipher(bot.getConfig().getYtcUrl(), null, null);
 
+        var sharedOptions = new ClientOptions();
+        sharedOptions.setSearching(true);
+        sharedOptions.setVideoLoading(true);
+        sharedOptions.setPlayback(true);
+
         var androidMusicOptions = new ClientOptions();
         androidMusicOptions.setPlayback(false);
         androidMusicOptions.setPlaylistLoading(false);
@@ -63,29 +68,36 @@ public final class PlayerManager extends DefaultAudioPlayerManager
         musicOptions.setPlayback(false);
         musicOptions.setPlaylistLoading(false);
         musicOptions.setSearching(true);
-        musicOptions.setVideoLoading(false);
+        musicOptions.setVideoLoading(true);
 
         var webOptions = new ClientOptions();
         webOptions.setPlayback(false);
         webOptions.setPlaylistLoading(true);
         webOptions.setSearching(true);
-        webOptions.setVideoLoading(false);
+        webOptions.setVideoLoading(true);
 
         var webEmbedOptions = new ClientOptions();
         webEmbedOptions.setPlayback(false);
         webEmbedOptions.setPlaylistLoading(false);
         webEmbedOptions.setSearching(false);
-        webEmbedOptions.setVideoLoading(false);
-
-        var androidVr = new ClientOptions();
-        webEmbedOptions.setPlayback(true);
-        webEmbedOptions.setPlaylistLoading(true);
-        webEmbedOptions.setSearching(false);
         webEmbedOptions.setVideoLoading(true);
 
-        var yt = new YoutubeAudioSourceManager(ytSrcOptions, new AndroidMusicWithThumbnail(androidMusicOptions), new MusicWithThumbnail(musicOptions), new WebWithThumbnail(webOptions), new WebEmbeddedWithThumbnail(webEmbedOptions), new AndroidVrWithThumbnail(androidVr));
+        var androidVr = new ClientOptions();
+        androidVr.setPlayback(true);
+        androidVr.setPlaylistLoading(true);
+        androidVr.setSearching(false);
+        androidVr.setVideoLoading(true);
+
+        var tvOptions = new ClientOptions();
+        tvOptions.setPlayback(true);
+        tvOptions.setPlaylistLoading(true);
+        tvOptions.setSearching(false);
+        tvOptions.setVideoLoading(true);
+
+        var yt = new YoutubeAudioSourceManager(ytSrcOptions, new Tv(sharedOptions), new TvHtml5Simply(sharedOptions), new AndroidVr(sharedOptions), new Music(musicOptions), new Web(sharedOptions));
         yt.setPlaylistPageCount(bot.getConfig().getMaxYTPlaylistPages());
         yt.useOauth2(bot.getConfig().getOauth2Token(), true);
+
         this.registerSourceManager(yt);
 
         this.registerSourceManager(SoundCloudAudioSourceManager.createDefault());
