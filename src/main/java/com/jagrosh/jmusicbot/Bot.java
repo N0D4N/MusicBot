@@ -22,6 +22,8 @@ import com.jagrosh.jmusicbot.audio.NowplayingHandler;
 import com.jagrosh.jmusicbot.audio.PlayerManager;
 import com.jagrosh.jmusicbot.playlist.PlaylistLoader;
 import com.jagrosh.jmusicbot.settings.SettingsManager;
+import moe.nodan.jmusicbot.audio.LavaplayerTrackSource;
+import moe.nodan.jmusicbot.audio.TrackIntake;
 import net.dv8tion.jda.api.JDA;
 
 import java.util.Objects;
@@ -40,6 +42,7 @@ public final class Bot
     private final SettingsManager settings;
     private final PlayerManager players;
     private final PlaylistLoader playlists;
+    private final TrackIntake trackIntake;
     private final NowplayingHandler nowplaying;
     private final AloneInVoiceHandler aloneInVoiceHandler;
     
@@ -55,6 +58,7 @@ public final class Bot
         this.threadpool = Executors.newSingleThreadScheduledExecutor();
         this.players = new PlayerManager(this);
         this.players.init();
+        this.trackIntake = new TrackIntake(new LavaplayerTrackSource(players), config::isTooLong);
         this.nowplaying = new NowplayingHandler(this);
         this.nowplaying.init();
         this.aloneInVoiceHandler = new AloneInVoiceHandler(this);
@@ -84,6 +88,11 @@ public final class Bot
     public PlayerManager getPlayerManager()
     {
         return players;
+    }
+    
+    public TrackIntake getTrackIntake()
+    {
+        return trackIntake;
     }
     
     public PlaylistLoader getPlaylistLoader()

@@ -1,0 +1,132 @@
+# Replaces Dependabot for dev.lavalink.youtube:v2 (ignored in .github/dependabot.yml).
+#
+# - Current version is a release (e.g. 1.18.2): propose the latest release if it is newer.
+# - Current version is a commit snapshot (<sha>-SNAPSHOT): propose the latest release only
+#   once that release actually contains the commit. Never propose another snapshot.
+#
+# PRs created with GITHUB_TOKEN don't trigger other workflows, so the bump is pushed to a
+# branch, built here with the reusable build-and-test.yml, and only then is the PR opened.
+name: Update youtube-source
+
+on:
+  schedule:
+    # Saturdays 06:00 UTC = 08:00 Kyiv in winter, 09:00 in summer (Actions cron is UTC-only).
+    - cron: "0 6 * * 6"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+env:
+  BRANCH: youtube-source-update
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    outputs:
+      pushed: ${{ steps.push.outputs.pushed }}
+      current: ${{ steps.decide.outputs.current }}
+      latest: ${{ steps.decide.outputs.latest }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Decide on update
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_REPO: lavalink-devs/youtube-source
+          METADATA_URL: https://maven.lavalink.dev/releases/dev/lavalink/youtube/v2/maven-metadata.xml
+        run: |
+          set -euo pipefail
+
+          current=$(python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          ns = {"m": "http://maven.apache.org/POM/4.0.0"}
+          root = ET.parse("pom.xml").getroot()
+          for d in root.iterfind("m:dependencies/m:dependency", ns):
+              if d.findtext("m:groupId", namespaces=ns) == "dev.lavalink.youtube" \
+                 and d.findtext("m:artifactId", namespaces=ns) == "v2":
+                  print(d.findtext("m:version", namespaces=ns).strip())
+                  break
+          PY
+          )
+          [ -n "$current" ] || { echo "::error::dev.lavalink.youtube:v2 not found in pom.xml"; exit 1; }
+
+          latest=$(curl -fsSL "$METADATA_URL" | python3 -c 'import sys, xml.etree.ElementTree as ET; print(ET.parse(sys.stdin).getroot().findtext("versioning/release").strip())')
+          echo "current=$current latest release=$latest"
+
+          update=false
+          if [[ "$current" == *-SNAPSHOT ]]; then
+            sha=${current%-SNAPSHOT}
+            # base=<snapshot commit>, head=<release tag>: "ahead"/"identical" means the release contains the commit.
+            status=$(gh api "repos/$UPSTREAM_REPO/compare/$sha...$latest" --jq .status)
+            echo "release $latest vs snapshot commit $sha: $status"
+            if [[ "$status" == "ahead" || "$status" == "identical" ]]; then update=true; fi
+          elif [[ "$current" != "$latest" && "$(printf '%s\n%s\n' "$current" "$latest" | sort -V | tail -n1)" == "$latest" ]]; then
+            update=true
+          fi
+
+          {
+            echo "update=$update"
+            echo "current=$current"
+            echo "latest=$latest"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Bump version and push branch
+        id: push
+        if: steps.decide.outputs.update == 'true'
+        env:
+          CURRENT: ${{ steps.decide.outputs.current }}
+          NEW_VERSION: ${{ steps.decide.outputs.latest }}
+        run: |
+          set -euo pipefail
+          perl -0pi -e 's{(<groupId>dev\.lavalink\.youtube</groupId>\s*<artifactId>v2</artifactId>\s*<version>)[^<]+(</version>)}{$1$ENV{NEW_VERSION}$2}' pom.xml
+          if git diff --quiet pom.xml; then echo "::error::pom.xml was not changed"; exit 1; fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Bump dev.lavalink.youtube:v2 from $CURRENT to $NEW_VERSION"
+
+          # Skip if the branch already holds exactly this change on top of the current master
+          # (already proposed, or the PR was closed to reject it).
+          if git fetch --quiet origin "$BRANCH" 2>/dev/null \
+             && [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse 'FETCH_HEAD^{tree}')" ]; then
+            echo "$BRANCH is already up to date, nothing to do"
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git push --force origin "HEAD:refs/heads/$BRANCH"
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: bump
+    if: needs.bump.outputs.pushed == 'true'
+    uses: ./.github/workflows/build-and-test.yml
+    with:
+      ref: youtube-source-update
+
+  pull-request:
+    needs: [bump, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Open or update pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: "Bump dev.lavalink.youtube:v2 from ${{ needs.bump.outputs.current }} to ${{ needs.bump.outputs.latest }}"
+          BODY: |
+            Updates `dev.lavalink.youtube:v2` from `${{ needs.bump.outputs.current }}` to `${{ needs.bump.outputs.latest }}`.
+
+            `mvn verify` passed in [this workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}).
+
+            Release notes: https://github.com/lavalink-devs/youtube-source/releases/tag/${{ needs.bump.outputs.latest }}
+        run: |
+          set -euo pipefail
+          pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --title "$TITLE" --body "$BODY"
+          else
+            gh pr create --head "$BRANCH" --base "${{ github.event.repository.default_branch }}" --title "$TITLE" --body "$BODY"
+          fi

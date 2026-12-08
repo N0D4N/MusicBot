@@ -30,12 +30,14 @@ public final class QueuedTrack implements Queueable
 
     public QueuedTrack(AudioTrack track, RequestMetadata rm)
     {
+        // a Track without a Requester (e.g. a repeated autoplaylist Track) still needs metadata:
+        // FairQueue groups by getIdentifier()
+        this.requestMetadata = rm == null ? RequestMetadata.EMPTY : rm;
         this.track = track;
-        this.track.setUserData(rm == null ? RequestMetadata.EMPTY : rm);
+        this.track.setUserData(this.requestMetadata);
 
-        this.requestMetadata = rm;
-        if (this.track.isSeekable() && rm != null)
-            track.setPosition(rm.requestInfo.startTimestamp);
+        if (this.track.isSeekable() && this.requestMetadata.requestInfo != null)
+            track.setPosition(this.requestMetadata.requestInfo.startTimestamp);
     }
     
     @Override

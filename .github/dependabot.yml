@@ -1,0 +1,25 @@
+version: 2
+updates:
+  - package-ecosystem: "maven"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "saturday"
+      time: "08:00"
+      timezone: "Europe/Kiev"
+    open-pull-requests-limit: 10
+    ignore:
+      # Sometimes pinned to a commit snapshot (<commit-sha>-SNAPSHOT) because fixes land
+      # long before a release. Dependabot compares versions by name only: it sees any
+      # numbered release as newer than a "<sha>-SNAPSHOT" and also jumps between snapshots,
+      # so it can't follow the rules for this dependency. It is handled by
+      # .github/workflows/youtube-source-update.yml instead.
+      - dependency-name: "dev.lavalink.youtube:v2"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "saturday"
+      time: "08:00"
+      timezone: "Europe/Kiev"
