@@ -25,9 +25,9 @@ import net.dv8tion.jda.api.entities.Message;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -37,13 +37,13 @@ import java.util.concurrent.TimeUnit;
 public final class NowplayingHandler
 {
     private final Bot bot;
-    private final HashMap<Long,Pair<Long,Long>> lastNP; // guild -> channel,message
+    private final ConcurrentHashMap<Long,Pair<Long,Long>> lastNP; // guild -> channel,message
     private final Logger logger;
 
     public NowplayingHandler(Bot bot)
     {
         this.bot = bot;
-        this.lastNP = new HashMap<>();
+        this.lastNP = new ConcurrentHashMap<>();
         this.logger = LoggerFactory.getLogger(NowplayingHandler.class.getName());
     }
     
@@ -66,15 +66,16 @@ public final class NowplayingHandler
     private void updateAll()
     {
         Set<Long> toRemove = new HashSet<>();
-        for(long guildId: lastNP.keySet())
+        for(var entry: lastNP.entrySet())
         {
+            long guildId = entry.getKey();
+            var pair = entry.getValue();
             var guild = bot.getJDA().getGuildById(guildId);
             if(guild==null)
             {
                 toRemove.add(guildId);
                 continue;
             }
-            var pair = lastNP.get(guildId);
             var tc = guild.getTextChannelById(pair.key());
             if(tc==null)
             {

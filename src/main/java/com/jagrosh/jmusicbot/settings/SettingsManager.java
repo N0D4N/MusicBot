@@ -26,7 +26,8 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
-import java.util.HashMap;
+import java.nio.file.StandardCopyOption;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  *
@@ -36,11 +37,11 @@ public final class SettingsManager implements GuildSettingsManager<Settings>
 {
     private final static Logger LOG = LoggerFactory.getLogger("Settings");
     private final static String SETTINGS_FILE = "serversettings.json";
-    private final HashMap<Long,Settings> settings;
+    private final ConcurrentHashMap<Long,Settings> settings;
 
     public SettingsManager()
     {
-        this.settings = new HashMap<>();
+        this.settings = new ConcurrentHashMap<>();
 
         try {
             var loadedSettings = new JSONObject(new String(Files.readAllBytes(OtherUtil.getPath(SETTINGS_FILE))));
@@ -101,7 +102,7 @@ public final class SettingsManager implements GuildSettingsManager<Settings>
         return new Settings(this, 0, 0, 0, 100, null, RepeatMode.OFF, null, -1, QueueType.FAIR);
     }
 
-    protected void writeSettings()
+    protected synchronized void writeSettings()
     {
         var obj = new JSONObject();
         settings.keySet().stream().forEach(key -> {
@@ -128,7 +129,11 @@ public final class SettingsManager implements GuildSettingsManager<Settings>
             obj.put(Long.toString(key), o);
         });
         try {
-            Files.write(OtherUtil.getPath(SETTINGS_FILE), obj.toString(4).getBytes());
+            // Write to a temp file and move it into place so a crash mid-write can't leave a truncated file.
+            var target = OtherUtil.getPath(SETTINGS_FILE);
+            var tmp = target.resolveSibling(SETTINGS_FILE + ".tmp");
+            Files.write(tmp, obj.toString(4).getBytes());
+            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch(IOException ex){
             LOG.warn("Failed to write to file: "+ex);
         }
