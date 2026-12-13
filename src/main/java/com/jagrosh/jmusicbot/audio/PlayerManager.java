@@ -27,6 +27,7 @@ import com.sedmelluq.discord.lavaplayer.source.nico.NicoAudioSourceManager;
 import com.sedmelluq.discord.lavaplayer.source.soundcloud.SoundCloudAudioSourceManager;
 import com.sedmelluq.discord.lavaplayer.source.twitch.TwitchStreamAudioSourceManager;
 import com.sedmelluq.discord.lavaplayer.source.vimeo.VimeoAudioSourceManager;
+import com.sedmelluq.discord.lavaplayer.track.playback.NonAllocatingAudioFrameBuffer;
 import dev.lavalink.youtube.YoutubeAudioSourceManager;
 import dev.lavalink.youtube.YoutubeSourceOptions;
 import dev.lavalink.youtube.clients.*;
@@ -47,6 +48,9 @@ public final class PlayerManager extends DefaultAudioPlayerManager
     
     public void init()
     {
+        // Reuse one fixed buffer per track instead of allocating a new byte[] for every 20ms audio frame.
+        getConfiguration().setFrameBufferFactory(NonAllocatingAudioFrameBuffer::new);
+
         TransformativeAudioSourceManager.createTransforms(bot.getConfig().getTransforms()).forEach(this::registerSourceManager);
 
         var ytSrcOptions = new YoutubeSourceOptions();

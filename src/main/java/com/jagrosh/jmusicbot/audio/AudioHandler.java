@@ -27,7 +27,8 @@ import com.sedmelluq.discord.lavaplayer.tools.FriendlyException;
 import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
 import com.sedmelluq.discord.lavaplayer.track.AudioTrackEndReason;
 import com.sedmelluq.discord.lavaplayer.track.AudioTrackInfo;
-import com.sedmelluq.discord.lavaplayer.track.playback.AudioFrame;
+import com.sedmelluq.discord.lavaplayer.format.StandardAudioDataFormats;
+import com.sedmelluq.discord.lavaplayer.track.playback.MutableAudioFrame;
 import moe.nodan.jmusicbot.audio.AnisonUpdateTask;
 import moe.nodan.jmusicbot.audio.QueueTarget;
 import moe.nodan.jmusicbot.audio.Requester;
@@ -63,7 +64,12 @@ public final class AudioHandler extends AudioEventAdapter implements AudioSendHa
     private final long guildId;
     private Timer timer;
 
-    private AudioFrame lastFrame;
+    // Reused for every 20ms frame instead of allocating a new buffer each time.
+    private final ByteBuffer frameBuffer = ByteBuffer.allocate(StandardAudioDataFormats.DISCORD_OPUS.maximumChunkSize());
+    private final MutableAudioFrame frame = new MutableAudioFrame();
+    {
+        frame.setBuffer(frameBuffer);
+    }
     private AbstractQueue<QueuedTrack> queue;
 
     protected AudioHandler(PlayerManager manager, Guild guild, AudioPlayer player)
@@ -333,14 +339,13 @@ public final class AudioHandler extends AudioEventAdapter implements AudioSendHa
     @Override
     public boolean canProvide() 
     {
-        lastFrame = audioPlayer.provide();
-        return lastFrame != null;
+        return audioPlayer.provide(frame);
     }
 
     @Override
     public ByteBuffer provide20MsAudio() 
     {
-        return ByteBuffer.wrap(lastFrame.getData());
+        return frameBuffer.flip();
     }
 
     @Override
