@@ -48,6 +48,7 @@ import org.slf4j.LoggerFactory;
 
 import javax.security.auth.login.LoginException;
 import java.awt.*;
+import java.time.Duration;
 import java.util.List;
 
 /**
@@ -119,8 +120,8 @@ public final class JMusicBot
             if (unsupportedReason != null)
             {
                 LOG.error("JMusicBot cannot be run on this Discord bot: " + unsupportedReason);
-                try{ Thread.sleep(5000);}catch(InterruptedException ignored){} // this is awful but until we have a better way...
                 jda.shutdown();
+                try{ jda.awaitShutdown(Duration.ofSeconds(5)); }catch(InterruptedException ignored){}
                 System.exit(1);
             }
             
