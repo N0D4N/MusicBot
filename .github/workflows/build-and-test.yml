@@ -26,10 +26,18 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
 
-      - name: Set up JDK 27
+      # pom.xml is the single source of the Java version, so java-update.yml can bump it
+      # without editing workflow files (GITHUB_TOKEN can't push those).
+      - name: Read Java version from pom.xml
+        id: java
+        run: |
+          version=$(python3 -c 'import xml.etree.ElementTree as ET; print(ET.parse("pom.xml").getroot().findtext("{http://maven.apache.org/POM/4.0.0}properties/{http://maven.apache.org/POM/4.0.0}maven.compiler.release").strip())')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK ${{ steps.java.outputs.version }}
         uses: actions/setup-java@v6
         with:
-          java-version: '27'
+          java-version: ${{ steps.java.outputs.version }}
           distribution: 'temurin'
           cache: maven
 

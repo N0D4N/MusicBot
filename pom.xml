@@ -8,9 +8,8 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>27</maven.compiler.release>
-        <kotlin.compiler.jvmTarget>27</kotlin.compiler.jvmTarget>
+        <kotlin.compiler.jvmTarget>${maven.compiler.release}</kotlin.compiler.jvmTarget>
         <kotlin.version>2.5.0</kotlin.version>
-        <kotlin.compiler.languageVersion>2.5</kotlin.compiler.languageVersion>
         <jdave.api.version>0.1.8</jdave.api.version>
     </properties>
 

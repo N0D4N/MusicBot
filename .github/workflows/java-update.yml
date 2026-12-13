@@ -1,0 +1,121 @@
+# Proposes a Java major version update when a newer Temurin feature release is available.
+#
+# The Java version lives in pom.xml (maven.compiler.release; Kotlin's jvmTarget follows it,
+# and build-and-test.yml reads it from there) and in the Dockerfile's base images.
+# An update is proposed only once Temurin has shipped the release and both Docker images
+# exist, so the PR can actually build.
+#
+# PRs created with GITHUB_TOKEN don't trigger other workflows, so the bump is pushed to a
+# branch, built here with the reusable build-and-test.yml, and only then is the PR opened.
+name: Update Java
+
+on:
+  schedule:
+    # Saturdays 06:00 UTC, same as youtube-source-update.yml.
+    - cron: "0 6 * * 6"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+env:
+  BRANCH: java-update
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    outputs:
+      pushed: ${{ steps.push.outputs.pushed }}
+      current: ${{ steps.decide.outputs.current }}
+      latest: ${{ steps.decide.outputs.latest }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Decide on update
+        id: decide
+        run: |
+          set -euo pipefail
+
+          current=$(python3 -c 'import xml.etree.ElementTree as ET; print(ET.parse("pom.xml").getroot().findtext("{http://maven.apache.org/POM/4.0.0}properties/{http://maven.apache.org/POM/4.0.0}maven.compiler.release").strip())')
+          latest=$(curl -fsSL https://api.adoptium.net/v3/info/available_releases | python3 -c 'import json, sys; print(json.load(sys.stdin)["most_recent_feature_release"])')
+          echo "current=$current latest Temurin feature release=$latest"
+
+          update=false
+          if [ "$latest" -gt "$current" ]; then
+            update=true
+            for image in "maven:3-eclipse-temurin-$latest-resolute" "eclipse-temurin:$latest-jre-resolute"; do
+              repo=${image%%:*} tag=${image#*:}
+              if ! curl -fsS -o /dev/null "https://hub.docker.com/v2/namespaces/library/repositories/$repo/tags/$tag"; then
+                echo "::notice::Java $latest is out, but Docker image $image doesn't exist yet"
+                update=false
+              fi
+            done
+          fi
+
+          {
+            echo "update=$update"
+            echo "current=$current"
+            echo "latest=$latest"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Bump version and push branch
+        id: push
+        if: steps.decide.outputs.update == 'true'
+        env:
+          CURRENT: ${{ steps.decide.outputs.current }}
+          NEW_VERSION: ${{ steps.decide.outputs.latest }}
+        run: |
+          set -euo pipefail
+          perl -pi -e 's{<maven\.compiler\.release>\d+</maven\.compiler\.release>}{<maven.compiler.release>$ENV{NEW_VERSION}</maven.compiler.release>}' pom.xml
+          perl -pi -e 's{eclipse-temurin-\d+-resolute}{eclipse-temurin-$ENV{NEW_VERSION}-resolute}; s{eclipse-temurin:\d+-jre-resolute}{eclipse-temurin:$ENV{NEW_VERSION}-jre-resolute}' Dockerfile
+          if git diff --quiet pom.xml || git diff --quiet Dockerfile; then
+            echo "::error::pom.xml or Dockerfile was not changed"; git diff; exit 1
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Bump Java from $CURRENT to $NEW_VERSION"
+
+          # Skip if the branch already holds exactly this change on top of the current master
+          # (already proposed, or the PR was closed to reject it).
+          if git fetch --quiet origin "$BRANCH" 2>/dev/null \
+             && [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse 'FETCH_HEAD^{tree}')" ]; then
+            echo "$BRANCH is already up to date, nothing to do"
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git push --force origin "HEAD:refs/heads/$BRANCH"
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: bump
+    if: needs.bump.outputs.pushed == 'true'
+    uses: ./.github/workflows/build-and-test.yml
+    with:
+      ref: java-update
+
+  pull-request:
+    needs: [bump, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Open or update pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: "Bump Java from ${{ needs.bump.outputs.current }} to ${{ needs.bump.outputs.latest }}"
+          BODY: |
+            Updates Java from ${{ needs.bump.outputs.current }} to ${{ needs.bump.outputs.latest }}: `maven.compiler.release` in `pom.xml` (Kotlin's `jvmTarget` and CI's JDK follow it) and the `Dockerfile` base images.
+
+            `mvn verify` passed on JDK ${{ needs.bump.outputs.latest }} in [this workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}).
+
+            Release notes: https://openjdk.org/projects/jdk/${{ needs.bump.outputs.latest }}/
+        run: |
+          set -euo pipefail
+          pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --title "$TITLE" --body "$BODY"
+          else
+            gh pr create --head "$BRANCH" --base "${{ github.event.repository.default_branch }}" --title "$TITLE" --body "$BODY"
+          fi
