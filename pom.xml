@@ -29,35 +29,17 @@
             <name>m2-chew</name>
             <url>https://m2.chew.pro/releases</url>
         </repository>
+        <repository>
+            <id>arbjergDev</id>
+            <name>Lavalink Repository</name>
+            <url>https://maven.lavalink.dev/releases</url>
+        </repository>
+        <repository>
+            <id>arbjergDev-snapshots</id>
+            <name>Lavalink Repository snapshots</name>
+            <url>https://maven.lavalink.dev/snapshots</url>
+        </repository>
     </repositories>
-
-    <profiles>
-        <!-- The youtube-source dependency is only published on maven.lavalink.dev. Dependabot
-             fails to authenticate to that repository, and it ignores repositories in profiles
-             that aren't activeByDefault. Activating by a property that is never set keeps the
-             profile on for every Maven build while hiding these repositories from Dependabot.
-             lavaplayer is also on Maven Central, so Dependabot still checks it there. -->
-        <profile>
-            <id>lavalink-repos</id>
-            <activation>
-                <property>
-                    <name>!skipLavalinkRepos</name>
-                </property>
-            </activation>
-            <repositories>
-                <repository>
-                    <id>arbjergDev</id>
-                    <name>Lavalink Repository</name>
-                    <url>https://maven.lavalink.dev/releases</url>
-                </repository>
-                <repository>
-                    <id>arbjergDev-snapshots</id>
-                    <name>Lavalink Repository snapshots</name>
-                    <url>https://maven.lavalink.dev/snapshots</url>
-                </repository>
-            </repositories>
-        </profile>
-    </profiles>
 
     <dependencies>
         <!-- Discord Dependencies -->

@@ -1,7 +1,24 @@
 version: 2
+# Dependabot's proxy only lets update jobs reach registries it knows about. Repositories
+# from pom.xml that aren't on its default list must be declared here and referenced from
+# the update entry, even though they need no credentials.
+registries:
+  lavalink-releases:
+    type: maven-repository
+    url: https://maven.lavalink.dev/releases
+  lavalink-snapshots:
+    type: maven-repository
+    url: https://maven.lavalink.dev/snapshots
+  chew:
+    type: maven-repository
+    url: https://m2.chew.pro/releases
 updates:
   - package-ecosystem: "maven"
     directory: "/"
+    registries:
+      - lavalink-releases
+      - lavalink-snapshots
+      - chew
     schedule:
       interval: "weekly"
       day: "saturday"
