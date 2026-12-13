@@ -29,7 +29,7 @@ jobs:
       current: ${{ steps.decide.outputs.current }}
       latest: ${{ steps.decide.outputs.latest }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Decide on update
         id: decide
