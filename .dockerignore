@@ -1,0 +1,4 @@
+# Only pom.xml and src/ are copied into the image; keep the build context small.
+*
+!pom.xml
+!src

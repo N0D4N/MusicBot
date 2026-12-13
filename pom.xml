@@ -63,11 +63,6 @@
             <version>${jdave.api.version}</version>
         </dependency>
         <dependency>
-            <groupId>club.minnced</groupId>
-            <artifactId>jdave-native-win-x86-64</artifactId>
-            <version>${jdave.api.version}</version>
-        </dependency>
-        <dependency>
             <groupId>pw.chew</groupId>
             <artifactId>jda-chewtils</artifactId>
             <version>2.2.1</version>
@@ -101,13 +96,13 @@
             <artifactId>jsoup</artifactId>
             <version>1.24.1</version>
         </dependency>
-
-        <!-- Testing Dependencies -->
         <dependency>
             <groupId>org.json</groupId>
             <artifactId>json</artifactId>
             <version>20260814</version>
         </dependency>
+
+        <!-- Testing Dependencies -->
         <dependency>
             <groupId>junit</groupId>
             <artifactId>junit</artifactId>
@@ -167,7 +162,6 @@
                     <args>
                         <arg>-Wextra</arg>
                         <arg>-Werror</arg>
-                        <arg>-verbose</arg>
                     </args>
                 </configuration>
             </plugin>
@@ -246,4 +240,22 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- The Windows voice native is only needed for the downloadable jar.
+             The Docker build skips it with -P '!windows-natives'. -->
+        <profile>
+            <id>windows-natives</id>
+            <activation>
+                <activeByDefault>true</activeByDefault>
+            </activation>
+            <dependencies>
+                <dependency>
+                    <groupId>club.minnced</groupId>
+                    <artifactId>jdave-native-win-x86-64</artifactId>
+                    <version>${jdave.api.version}</version>
+                </dependency>
+            </dependencies>
+        </profile>
+    </profiles>
 </project>
