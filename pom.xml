@@ -83,7 +83,7 @@
         <dependency>
             <groupId>dev.lavalink.youtube</groupId>
             <artifactId>v2</artifactId>
-            <version>e41dd95f8bd134b51e75080fb28cc805fecb431a-SNAPSHOT</version>
+            <version>7e11ffa8e378047f92cf6f61306be769d3bddb80-SNAPSHOT</version>
         </dependency>
 
         <!-- Misc Internal Dependencies -->
