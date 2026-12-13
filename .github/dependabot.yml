@@ -6,6 +6,10 @@ updates:
       interval: "weekly"
       day: "saturday"
       time: "08:00"
+    groups:
+      maven:
+        patterns:
+          - "*"
     open-pull-requests-limit: 10
     ignore:
       # Sometimes pinned to a commit snapshot (<commit-sha>-SNAPSHOT) because fixes land
@@ -21,3 +25,7 @@ updates:
       interval: "weekly"
       day: "saturday"
       time: "08:00"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
