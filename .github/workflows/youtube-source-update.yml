@@ -107,8 +107,14 @@ jobs:
     with:
       ref: youtube-source-update
 
-  pull-request:
+  nix-mvn-hash:
     needs: [bump, build]
+    uses: ./.github/workflows/nix-mvn-hash.yml
+    with:
+      ref: youtube-source-update
+
+  pull-request:
+    needs: [bump, build, nix-mvn-hash]
     runs-on: ubuntu-latest
     steps:
       - name: Open or update pull request

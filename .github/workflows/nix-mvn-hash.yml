@@ -1,0 +1,147 @@
+# Keeps mvnHash in flake.nix in sync with pom.xml dependencies.
+#
+# - On same-repo PRs (including Dependabot): updates mvnHash and pushes a commit
+#   directly to the PR branch.
+# - Via workflow_call (e.g. youtube-source-update.yml): updates mvnHash and pushes
+#   directly to the caller's branch before the PR is opened.
+# - On direct pushes to master (or workflow_dispatch): opens/updates a PR if stale.
+name: Update Nix mvnHash
+
+on:
+  pull_request_target:
+    branches:
+      - master
+    types:
+      - opened
+      - synchronize
+      - reopened
+    paths:
+      - pom.xml
+      - flake.nix
+  push:
+    branches:
+      - master
+    paths:
+      - pom.xml
+      - flake.nix
+  workflow_call:
+    inputs:
+      ref:
+        description: "Branch to check and push mvnHash updates to"
+        required: true
+        type: string
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update-hash:
+    runs-on: ubuntu-latest
+    # Never run with write permissions on PRs from forks.
+    if: >-
+      github.event_name != 'pull_request_target'
+      || github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - name: Determine target branch
+        id: target
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request_target" ]; then
+            echo "branch=${{ github.event.pull_request.head.ref }}" >> "$GITHUB_OUTPUT"
+            echo "mode=in-place" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "workflow_call" ]; then
+            echo "branch=${{ inputs.ref }}" >> "$GITHUB_OUTPUT"
+            echo "mode=in-place" >> "$GITHUB_OUTPUT"
+          else
+            echo "branch=${{ github.event.repository.default_branch }}" >> "$GITHUB_OUTPUT"
+            echo "mode=pr" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.target.outputs.branch }}
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Check and update mvnHash
+        id: hash
+        run: |
+          set -euo pipefail
+
+          log=$(mktemp)
+          set +e
+          nix build .#default.fetchedMavenDeps --no-link 2>&1 | tee "$log"
+          status=${PIPESTATUS[0]}
+          set -e
+
+          # If fetchedMavenDeps builds cleanly, mvnHash is already up to date.
+          if [ "$status" -eq 0 ]; then
+            echo "mvnHash is already up to date"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          new_hash=$(grep -oE 'got:\s+sha256-[A-Za-z0-9+/=]+' "$log" | tail -n1 | awk '{print $2}')
+          if [ -z "$new_hash" ]; then
+            echo "::error::Failed to extract new mvnHash from nix build output"
+            exit 1
+          fi
+          echo "Computed new mvnHash: $new_hash"
+
+          NEW_HASH="$new_hash" perl -pi -e 's{mvnHash = "sha256-[^"]+";}{mvnHash = "$ENV{NEW_HASH}";}' flake.nix
+          if git diff --quiet flake.nix; then
+            echo "::error::flake.nix was not changed"
+            exit 1
+          fi
+
+          # Verify the full package (including unit tests) builds with the new hash.
+          nix build .#default --no-link
+
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "new_hash=$new_hash" >> "$GITHUB_OUTPUT"
+
+      - name: Commit and push in-place
+        if: steps.hash.outputs.changed == 'true' && steps.target.outputs.mode == 'in-place'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add flake.nix
+          git commit -m "Update Nix mvnHash"
+          git push origin "HEAD:refs/heads/${{ steps.target.outputs.branch }}"
+
+      - name: Open or update pull request
+        if: steps.hash.outputs.changed == 'true' && steps.target.outputs.mode == 'pr'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: nix-mvn-hash-update
+          TITLE: "Update Nix mvnHash"
+          BODY: |
+            Updates `mvnHash` in `flake.nix` to `${{ steps.hash.outputs.new_hash }}` to match `pom.xml`.
+
+            `nix build .#default` passed in [this workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}).
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add flake.nix
+          git commit -m "$TITLE"
+
+          if git fetch --quiet origin "$BRANCH" 2>/dev/null \
+             && [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse 'FETCH_HEAD^{tree}')" ]; then
+            echo "$BRANCH is already up to date, nothing to do"
+            exit 0
+          fi
+
+          git push --force origin "HEAD:refs/heads/$BRANCH"
+
+          pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --title "$TITLE" --body "$BODY"
+          else
+            gh pr create --head "$BRANCH" --base "${{ github.event.repository.default_branch }}" --title "$TITLE" --body "$BODY"
+          fi

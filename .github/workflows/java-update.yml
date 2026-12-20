@@ -1,7 +1,8 @@
 # Proposes a Java major version update when a newer Temurin feature release is available.
 #
 # The Java version lives in pom.xml (maven.compiler.release; Kotlin's jvmTarget follows it,
-# and build-and-test.yml reads it from there) and in the Dockerfile's base images.
+# and build-and-test.yml reads it from there), in the Dockerfile's base images, and in
+# flake.nix (javaVersion).
 # An update is proposed only once Temurin has shipped the release and both Docker images
 # exist, so the PR can actually build.
 #
@@ -69,8 +70,9 @@ jobs:
           set -euo pipefail
           perl -pi -e 's{<maven\.compiler\.release>\d+</maven\.compiler\.release>}{<maven.compiler.release>$ENV{NEW_VERSION}</maven.compiler.release>}' pom.xml
           perl -pi -e 's{eclipse-temurin-\d+-resolute}{eclipse-temurin-$ENV{NEW_VERSION}-resolute}; s{eclipse-temurin:\d+-jre-resolute}{eclipse-temurin:$ENV{NEW_VERSION}-jre-resolute}' Dockerfile
-          if git diff --quiet pom.xml || git diff --quiet Dockerfile; then
-            echo "::error::pom.xml or Dockerfile was not changed"; git diff; exit 1
+          perl -pi -e 's{javaVersion = "\d+";}{javaVersion = "$ENV{NEW_VERSION}";}' flake.nix
+          if git diff --quiet pom.xml || git diff --quiet Dockerfile || git diff --quiet flake.nix; then
+            echo "::error::pom.xml, Dockerfile, or flake.nix was not changed"; git diff; exit 1
           fi
 
           git config user.name "github-actions[bot]"
@@ -106,7 +108,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TITLE: "Bump Java from ${{ needs.bump.outputs.current }} to ${{ needs.bump.outputs.latest }}"
           BODY: |
-            Updates Java from ${{ needs.bump.outputs.current }} to ${{ needs.bump.outputs.latest }}: `maven.compiler.release` in `pom.xml` (Kotlin's `jvmTarget` and CI's JDK follow it) and the `Dockerfile` base images.
+            Updates Java from ${{ needs.bump.outputs.current }} to ${{ needs.bump.outputs.latest }}: `maven.compiler.release` in `pom.xml` (Kotlin's `jvmTarget` and CI's JDK follow it), the `Dockerfile` base images, and `javaVersion` in `flake.nix`.
 
             `mvn verify` passed on JDK ${{ needs.bump.outputs.latest }} in [this workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}).
 
