@@ -118,6 +118,7 @@ jobs:
         if: steps.hash.outputs.changed == 'true' && steps.target.outputs.mode == 'pr'
         env:
           GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
           BRANCH: nix-mvn-hash-update
           TITLE: "Update Nix mvnHash"
           BODY: |
@@ -143,5 +144,10 @@ jobs:
           if [ -n "$pr" ]; then
             gh pr edit "$pr" --title "$TITLE" --body "$BODY"
           else
-            gh pr create --head "$BRANCH" --base "${{ github.event.repository.default_branch }}" --title "$TITLE" --body "$BODY"
+            gh pr create \
+              --head "$BRANCH" \
+              --base "${{ github.event.repository.default_branch }}" \
+              --title "$TITLE" \
+              --body "${BODY}"$'\n'"cc @${OWNER}" \
+              --reviewer "$OWNER"
           fi
