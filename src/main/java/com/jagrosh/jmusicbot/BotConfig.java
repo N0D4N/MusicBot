@@ -21,6 +21,8 @@ import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigException;
 import com.typesafe.config.ConfigFactory;
+import com.typesafe.config.ConfigParseOptions;
+import com.typesafe.config.ConfigSyntax;
 import net.dv8tion.jda.api.OnlineStatus;
 import net.dv8tion.jda.api.entities.Activity;
 import org.slf4j.Logger;
@@ -29,6 +31,7 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 
 /**
  * 
@@ -41,6 +44,7 @@ public class BotConfig
     private final static String END_TOKEN = "/// END OF JMUSICBOT CONFIG ///";
     private final static Logger LOG = LoggerFactory.getLogger("Config");
     
+    private final Path defaultDir;
     private Path path = null;
     private String token, prefix, altprefix, helpWord, playlistsFolder, logLevel,
             successEmoji, warningEmoji, errorEmoji, loadingEmoji, searchingEmoji,
@@ -59,6 +63,12 @@ public class BotConfig
 
     public BotConfig()
     {
+        this(null);
+    }
+
+    BotConfig(Path defaultDir)
+    {
+        this.defaultDir = defaultDir;
     }
     
     public void load()
@@ -68,12 +78,23 @@ public class BotConfig
         // read config from file
         try 
         {
-            // get the path to the config, default config.txt
-            path = getConfigPath();
-            
-            // load in the config file, plus the default values
-            //Config config = ConfigFactory.parseFile(path.toFile()).withFallback(ConfigFactory.load());
-            var config = ConfigFactory.load();
+            // get the path to the config (prefer config.json, fall back to config.txt)
+            path = getConfigPath(defaultDir);
+
+            // Parse with CONF syntax (a superset of JSON) so .json configs can include // and # comments,
+            // while keeping the same override/reference precedence as ConfigFactory.load().
+            var config = Files.exists(path)
+                    ? ConfigFactory.defaultOverrides()
+                        .withFallback(ConfigFactory.parseFile(path.toFile(),
+                                ConfigParseOptions.defaults().setSyntax(ConfigSyntax.CONF)))
+                        .withFallback(ConfigFactory.defaultReference())
+                        .resolve()
+                    : ConfigFactory.load();
+
+            if (Files.exists(path) && isJsonConfig(path))
+            {
+                LOG.info("Using JSON config source: {}", path.toAbsolutePath());
+            }
             
             // set values
             token = config.getString("token");
@@ -160,16 +181,50 @@ public class BotConfig
                 : original.substring(original.indexOf(START_TOKEN)+START_TOKEN.length(), original.indexOf(END_TOKEN)).trim();
     }
     
+    private static Path resolveConfigPath(Path defaultDir)
+    {
+        var explicitPath = System.getProperty("config.file", System.getProperty("config"));
+        if(explicitPath != null)
+        {
+            var path = OtherUtil.getPath(explicitPath);
+            if(Files.isDirectory(path))
+                return resolveConfigInDirectory(path);
+            return path;
+        }
+
+        return resolveConfigInDirectory(defaultDir);
+    }
+
+    private static Path resolveConfigInDirectory(Path dir)
+    {
+        var jsonPath = dir != null ? dir.resolve("config.json") : OtherUtil.getPath("config.json");
+        if(Files.exists(jsonPath))
+            return jsonPath;
+
+        return dir != null ? dir.resolve("config.txt") : OtherUtil.getPath("config.txt");
+    }
+
     private static Path getConfigPath()
     {
-        var path = OtherUtil.getPath(System.getProperty("config.file", System.getProperty("config", "config.txt")));
-        if(path.toFile().exists())
+        return getConfigPath(null);
+    }
+
+    private static Path getConfigPath(Path defaultDir)
+    {
+        var path = resolveConfigPath(defaultDir);
+        if(Files.exists(path))
         {
             if(System.getProperty("config.file") == null)
-                System.setProperty("config.file", System.getProperty("config", path.toAbsolutePath().toString()));
+                System.setProperty("config.file", path.toAbsolutePath().toString());
             ConfigFactory.invalidateCaches();
         }
         return path;
+    }
+
+    static boolean isJsonConfig(Path path)
+    {
+        var fileName = path.getFileName();
+        return fileName != null && fileName.toString().toLowerCase(Locale.ROOT).endsWith(".json");
     }
     
     public static void writeDefaultConfig()

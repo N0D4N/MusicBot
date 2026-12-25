@@ -26,4 +26,4 @@ ENV GIT_COMMIT="${GIT_COMMIT}"
 
 # Serial GC has the least overhead for a small heap. -Xmx caps the heap, since without a container
 # memory limit the JVM defaults to 25% of the host's RAM. Compact object headers are on by default since JDK 27.
-CMD ["java", "-XX:+UseSerialGC", "-Xmx500m", "--enable-native-access=ALL-UNNAMED","-Dconfig=/app/config/config.txt", "-jar", "/app/app.jar"]
+CMD ["java", "-XX:+UseSerialGC", "-Xmx500m", "--enable-native-access=ALL-UNNAMED", "-Dconfig=/app/config", "-jar", "/app/app.jar"]
