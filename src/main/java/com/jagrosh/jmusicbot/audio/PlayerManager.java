@@ -31,6 +31,7 @@ import com.sedmelluq.discord.lavaplayer.track.playback.NonAllocatingAudioFrameBu
 import dev.lavalink.youtube.YoutubeAudioSourceManager;
 import dev.lavalink.youtube.YoutubeSourceOptions;
 import dev.lavalink.youtube.clients.*;
+import dev.lavalink.youtube.oauth.OauthClient;
 import net.dv8tion.jda.api.entities.Guild;
 
 /**
@@ -100,7 +101,11 @@ public final class PlayerManager extends DefaultAudioPlayerManager
 
         var yt = new YoutubeAudioSourceManager(ytSrcOptions, new Tv(sharedOptions), new TvHtml5Simply(sharedOptions), new AndroidVr(sharedOptions), new Music(musicOptions), new Web(sharedOptions));
         yt.setPlaylistPageCount(bot.getConfig().getMaxYTPlaylistPages());
-        yt.useOauth2(bot.getConfig().getOauth2Token(), true);
+        var oauth2Token = bot.getConfig().getOauth2Token();
+        if (oauth2Token != null && !oauth2Token.isBlank())
+        {
+            yt.useOauth2(OauthClient.TV, oauth2Token);
+        }
 
         this.registerSourceManager(yt);
 
