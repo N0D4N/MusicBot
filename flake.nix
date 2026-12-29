@@ -51,6 +51,7 @@
               set -euo pipefail
               export MALLOC_ARENA_MAX="''${MALLOC_ARENA_MAX:-2}"
               export GIT_COMMIT="''${GIT_COMMIT:-@gitCommit@}"
+              export LD_LIBRARY_PATH="@libraryPath@''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
               extra_args=()
               if [ -n "''${JMUSICBOT_CONFIG:-}" ]; then
                 extra_args+=("-Dconfig=$JMUSICBOT_CONFIG")
@@ -67,7 +68,8 @@
                 --replace-fail "@runtimeShell@" "${pkgs.runtimeShell}" \
                 --replace-fail "@jre@" "${jre}" \
                 --replace-fail "@out@" "$out" \
-                --replace-fail "@gitCommit@" "${self.shortRev or "unknown"}"
+                --replace-fail "@gitCommit@" "${self.shortRev or "unknown"}" \
+                --replace-fail "@libraryPath@" "${pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib ]}"
               chmod +x $out/bin/jmusicbot
 
               runHook postInstall
