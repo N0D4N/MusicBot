@@ -37,7 +37,7 @@
             };
 
             mvnJdk = jdk;
-            mvnHash = "sha256-WcVJQio4ClMnYsV3t30TjssBrTOuBpoBKYAmquhay7Q=";
+            mvnHash = "sha256-wPCvs9rWya03oF/gy9Q+ovXYmQsbJLMUXVNFzjdaE2w=";
             mvnParameters = "-P '!windows-natives'";
 
             installPhase = ''
